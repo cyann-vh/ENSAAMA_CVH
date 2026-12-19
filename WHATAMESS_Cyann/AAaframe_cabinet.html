@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+    <head>
+        <meta charset="utf-8">
+        <script src="https://aframe.io/releases/1.7.0/aframe.min.js"></script>
+
+        <!-- script piur glitch_jitter -->
+        <script>
+            AFRAME.registerComponent('glitch-jitter', {
+            schema: {
+                amplitude:   {type: 'number',  default: 0.04},
+                rotation:    {type: 'number',  default: 50},
+                frequency:   {type: 'number',  default: 10},
+                flipChance:  {type: 'number',  default: 0.15},
+                flipAngle:   {type: 'number',  default: 180},
+                scaleJitter: {type: 'number',  default: 0.15},
+                duration:    {type: 'number',  default: 0},
+                delay: {type: 'number', default: 0},
+                active:      {type: 'boolean', default: true}
+            },
+
+            init: function () {
+                this.base = {
+                pos:   this.el.object3D.position.clone(),
+                rot:   this.el.object3D.rotation.clone(),
+                scale: this.el.object3D.scale.clone()
+                };
+                this.acc = Math.random() * (1000 / this.data.frequency);
+                this.elapsed = 0;
+                this.offset = {x: 0, y: 0, z: 0};
+                this.rotOffset = {x: 0, y: 0, z: 0};
+                this.flip = {x: 0, y: 0, z: 0};
+                this.scaleFactor = 1;
+
+                this.onStart = () => { this.data.active = true; this.elapsed = 0; };
+                this.onStop  = () => { this.data.active = false; this.reset(); };
+                this.el.addEventListener('glitch-start', this.onStart);
+                this.el.addEventListener('glitch-stop',  this.onStop);
+            },
+
+            reset: function () {
+                const o = this.el.object3D;
+                o.position.copy(this.base.pos);
+                o.rotation.copy(this.base.rot);
+                o.scale.copy(this.base.scale);
+            },
+
+            tick: function (time, delta) {
+            // 1) Attend le délai avant de démarrer
+            if (this.data.delay > 0) {
+            this.data.delay -= delta;
+            return;
+            }
+
+            // 2) Si inactif, on ne fait rien
+            if (!this.data.active) return;
+
+            // 3) Gestion de la durée (si duration > 0)
+            this.elapsed += delta;
+            if (this.data.duration > 0 && this.elapsed >= this.data.duration) {
+            this.onStop();
+            return;
+            }
+
+            // 4) Le reste : calcul du glitch
+            const step = 1000 / this.data.frequency;
+            this.acc += delta;
+            if (this.acc < step) return;
+            this.acc = 0;
+
+            const d = this.data;
+            const r = () => Math.random() * 2 - 1;
+            const deg = AFRAME.THREE.MathUtils.degToRad;
+
+            this.offset = {
+            x: r() * d.amplitude,
+            y: r() * d.amplitude,
+            z: r() * d.amplitude
+            };
+
+            this.rotOffset = {
+            x: r() * deg(d.rotation),
+            y: r() * deg(d.rotation),
+            z: r() * deg(d.rotation)
+            };
+
+            this.flip = {x: 0, y: 0, z: 0};
+            if (Math.random() < d.flipChance) {
+            const axis = ['x', 'y', 'z'][Math.floor(Math.random() * 3)];
+            this.flip[axis] = deg(d.flipAngle) * (Math.random() < 0.5 ? 1 : -1);
+            }
+
+            this.scaleFactor = 1 + r() * d.scaleJitter;
+
+            const o = this.el.object3D;
+            o.position.set(
+            this.base.pos.x + this.offset.x,
+            this.base.pos.y + this.offset.y,
+            this.base.pos.z + this.offset.z
+            );
+            o.rotation.set(
+            this.base.rot.x + this.rotOffset.x + this.flip.x,
+            this.base.rot.y + this.rotOffset.y + this.flip.y,
+            this.base.rot.z + this.rotOffset.z + this.flip.z
+            );
+            o.scale.set(
+            this.base.scale.x * this.scaleFactor,
+            this.base.scale.y * this.scaleFactor,
+            this.base.scale.z * this.scaleFactor
+            );
+        }
+            });
+        </script>
+        
+        <!-- script pour changement lumière -->
+        <script> 
+            AFRAME.registerComponent('light-color-timer', {
+            schema: {
+                delay: {type: 'number', default: 15000}, //jms de random
+                color: {type: 'color',  default: '#FF0000'} //couleur =blanc par défaut
+                },
+                init: function () {
+                this.elapsed = 0;
+                },
+                tick: function (time, delta) {
+                this.elapsed += delta;
+                if (this.elapsed >= this.data.delay) {
+                this.el.setAttribute('light', 'color', this.data.color);
+                this.remove();  // pas besoin ticker une fois la couleur changée
+                }
+                }
+                });
+        </script>
+
+        <!-- script dispartion -->
+        <script> 
+            AFRAME.registerComponent('delete-timer', {
+            schema: {
+                delay: {type: 'number', default: 20000}  // 20 sec
+                },
+                init: function () {
+                this.elapsed = 0;
+                },
+                tick: function (time, delta) {
+                this.elapsed += delta;
+                if (this.elapsed >= this.data.delay) {
+                this.el.parentNode.removeChild(this.el);
+                }
+                }
+                });
+        </script>
+
+
+
+        <!-- <script src="./debug.js"></script> -->
+        <script src="https://ensaama-officiel-numerique.github.io/components/debug/debug.js"></script>
+        <!-- <script src="./effects-model.js"></script> -->
+        <script src="https://ensaama-officiel-numerique.github.io/components/effects/test3_notoggle/effects-model.js"></script>
+        <script src="https://ensaama-officiel-numerique.github.io/components/effects/test3_notoggle/effects-vertices.js"></script>
+    </head>
+
+    <body>
+
+        <a-scene
+                debug-keyboard="key: e, r, t, y, u, i; 
+                event: glitch-start, transparent, desappear, delete, bluescreen, reboot; 
+                target: .tree , #tv , #tv , .tree ,  #tv , #tv">
+
+        
+
+                
+            <a-assets>
+
+                <!-- Load de la musique -->
+                <audio id = "son" src="./3Dmodels_garden\Musique_CVH_courte.mp3"></audio>
+
+
+                <!-- Load des modèles 3D -->
+                <a-asset-item id="tv-obj" src="./3Dmodels_garden\TV_ancienne_1.obj"></a-asset-item>
+                <a-asset-item id="tv-mtl" src="./3Dmodels_garden\TV_ancienne_1.mtl"></a-asset-item>
+
+                <a-asset-item id="arbre-obj" src="./3Dmodels_garden\Aarbre_better.obj"></a-asset-item>
+                <a-asset-item id="arbre-mtl" src="./3Dmodels_garden\Aarbre_better.mtl"></a-asset-item>
+
+            </a-assets>
+
+
+
+                <a-entity id="tv"
+                position=" 0 1.2 0"
+                rotation=" 0 180 0"
+                scale=" 0.25 0.25 0.25"
+                obj-model="obj: #tv-obj; mtl: #tv-mtl" 
+                model-transparent="opacity: 0.2" 
+                model-desappear="opacity: 0.1; duration: 3000"
+                model-delete
+                model-bluescreen="color: cyan; duration: 1000"
+                model-reboot="duration: 5000; frequency: 8; slowdown: true; attempts: 10"
+                ></a-entity>
+
+                <a-entity id="arbre0"
+                class="tree" glitch-jitter="delay: 15000"
+                delete-timer="delay: 23000"
+                position=" -1.4 0.4 1.5"
+                rotation=" 0 43 0"
+                scale=" 0.27 0.4 0.25"
+                obj-model="obj: #arbre-obj; mtl: #arbre-mtl" 
+
+                ></a-entity>
+
+                <a-entity id="arbre1"
+                class="tree" glitch-jitter="delay: 15000"
+                delete-timer="delay: 23000"
+                position=" -1.3 0.4 0.9"
+                rotation=" 0 -19 0"
+                scale=" 0.27 0.4 0.25"
+                obj-model="obj: #arbre-obj; mtl: #arbre-mtl" 
+                ></a-entity>
+
+
+                <a-entity id="arbre2"
+                class="tree" glitch-jitter="delay: 15000"
+                delete-timer="delay: 23000"
+                position=" 1 0.4 0.65"
+                rotation=" 0 103 0"
+                scale=" 0.27 0.4 0.25"
+                obj-model="obj: #arbre-obj; mtl: #arbre-mtl" 
+                ></a-entity>
+
+
+                <a-entity id="arbre3"
+                class="tree" glitch-jitter="delay: 15000"
+                delete-timer="delay: 23000"
+                position=" 0.3 0.4 1.7"
+                rotation=" 0 53 0"
+                scale=" 0.27 0.4 0.25"
+                obj-model="obj: #arbre-obj; mtl: #arbre-mtl" 
+                ></a-entity>
+
+                <a-entity id="arbre4"
+                class="tree" glitch-jitter="delay: 15000"
+                delete-timer="delay: 23000"
+                position=" 1.4 0.4 1.7"
+                rotation=" 0 -22 0"
+                scale=" 0.27 0.4 0.25"
+                obj-model="obj: #arbre-obj; mtl: #arbre-mtl" 
+                ></a-entity>
+
+                <a-entity id="arbre5"
+                class="tree" glitch-jitter="delay: 12000"
+                delete-timer="delay: 23000"
+                position=" -1.3 0.4 -1"
+                rotation=" 0 -22 0"
+                scale=" 0.27 0.4 0.25"
+                obj-model="obj: #arbre-obj; mtl: #arbre-mtl" 
+                ></a-entity>
+
+                <a-entity id="arbre6"
+                class="tree" glitch-jitter="delay: 15000"
+                delete-timer="delay: 23000"
+                position=" -1.65 0.4 0.3"
+                rotation=" 0 67 0"
+                scale=" 0.27 0.4 0.25"
+                obj-model="obj: #arbre-obj; mtl: #arbre-mtl" 
+                ></a-entity>
+
+                <a-entity id="arbre7"
+                class="tree" glitch-jitter="delay: 14000"
+                delete-timer="delay: 23000"
+                position=" 0.05 0.4 -1.5"
+                rotation=" 0 17 0"
+                scale=" 0.27 0.4 0.25"
+                obj-model="obj: #arbre-obj; mtl: #arbre-mtl" 
+                ></a-entity>
+
+                <a-entity id="arbre8"
+                class="tree"glitch-jitter="delay: 16000"
+                delete-timer="delay: 23000"
+                position=" 1.5 0.4 -0.3"
+                rotation=" 0 -81 0"
+                scale=" 0.27 0.4 0.25"
+                obj-model="obj: #arbre-obj; mtl: #arbre-mtl" 
+                ></a-entity>
+
+                <a-entity id="arbre9"
+                class="tree" glitch-jitter="delay: 15000"
+                delete-timer="delay: 23000"
+                position=" 1 0.4 -1"
+                rotation=" 0 -30 0"
+                scale=" 0.27 0.4 0.25"
+                obj-model="obj: #arbre-obj; mtl: #arbre-mtl" 
+                ></a-entity>
+
+
+                <!-- sol -->
+                <a-plane position="0 0 0" rotation="-90 0 0" width="4" height="4" material= "opacity: 1; color: lime; metalness: 0; roughness: 0"></a-plane> 
+
+
+                <!-- murs -->
+                <a-plane position="2 3 0"
+                rotation="0 -90 0"
+                width="4"
+                height="6"
+                depth="0.1"
+                material= "opacity: 1; color: white; metalness: 0; roughness: 0"></a-plane> 
+
+                <a-plane position="-2 3 0"
+                rotation="0 90 0"
+                width="4"
+                height="6"
+                depth="0.1"
+                material= "opacity: 1; color: white; metalness: 0; roughness: 0"></a-plane> 
+
+
+                <a-plane position="0 3 2"
+                rotation="0 180 0"
+                width="4"
+                height="6"
+                depth="0.1"
+                material= "opacity: 1; color: white; metalness: 0; roughness: 0"></a-plane> 
+
+                <a-plane position="0 3 -2"
+                rotation="0 0 0"
+                width="4"
+                height="6"
+                depth="0.1"
+                material= "opacity: 1; color: white; metalness: 0; roughness: 0"></a-plane>
+            
+                <!-- lumière de l'écran -->
+                <a-plane position="-0.05 1.25 0.2"
+                rotation="0 0 0"
+                scale="0.3 0.3 1"
+                material= "shader: flat; color: #FFFFFF"
+                light="type: point; color: #FFFFFF; intensity: 5; distance:15; decay:2"
+                light-color-timer="delay: 15000; color: #0829FF"></a-plane>
+
+
+
+                <!-- fond -->
+                <a-sky color="#16A8F7"></a-sky>
+
+
+                <!-- Musique -->
+                <a-entity sound="src: #son; autoplay: true; loop: true; volume: 0.2"></a-entity>
+
+
+                <!-- camera -->
+                <a-entity camera="active: true" look-controls wasd-controls="acceleration: 10" position="-2 1 3"></a-entity>
+
+        </a-scene>
+
+
+    </body>
+
+</html>
