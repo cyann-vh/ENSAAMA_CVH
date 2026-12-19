@@ -8,5 +8,3 @@
 
 
 ### WHAT A MESS
-
-* [What_a_mess_?](./WHATAMESS_Cyann/AAaframe_cabinet.html)
